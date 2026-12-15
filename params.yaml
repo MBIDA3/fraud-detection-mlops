@@ -1,0 +1,18 @@
+# Paramètres centralisés : tout est lu depuis ce fichier pour garantir la reproductibilité.
+seed: 42
+
+data:
+  dataset: sgpjesus/bank-account-fraud-dataset-neurips-2022
+  file: Base.csv
+  target: fraud_bool
+  time_column: month
+  # Découpage temporel : aucune évaluation sur des mois vus à l'entraînement.
+  splits:
+    train: [0, 1, 2, 3, 4]
+    val: [5]    # réglage des hyperparamètres et du seuil
+    test: [6]   # évaluation finale, utilisée une seule fois
+    prod: [7]   # données "futures" pour la démo de monitoring
+
+evaluation:
+  target_fpr: 0.05          # métrique métier : rappel à 5 % de faux positifs
+  min_recall_at_fpr: null   # critère d'acceptation à fixer dans la proposition
