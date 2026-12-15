@@ -3,8 +3,8 @@ et le découpe dans le temps (colonne `month`) en train / val / test / prod.
 
 Prérequis :
     pip install kaggle pandas pyarrow
-    Placer son jeton Kaggle dans ~/.kaggle/kaggle.json
-    (kaggle.com > Settings > API > Create New Token)
+    Placer sa clé Kaggle dans ~/.kaggle/kaggle.json
+    (kaggle.com > Settings > Jetons API > Créer une clé API legacy)
 
 Usage :
     python -m src.data.download_data            # télécharge + découpe
@@ -15,19 +15,22 @@ import zipfile
 from pathlib import Path
 
 import pandas as pd
+import yaml
 
-DATASET = "sgpjesus/bank-account-fraud-dataset-neurips-2022"
-FILE = "Base.csv"
+PARAMS_FILE = Path("params.yaml")
 RAW_DIR = Path("data/raw")
 PROCESSED_DIR = Path("data/processed")
 
+# Tous les réglages viennent de params.yaml (source unique, suivie par DVC).
+with open(PARAMS_FILE, encoding="utf-8") as f:
+    _DATA_PARAMS = yaml.safe_load(f)["data"]
+
+DATASET = _DATA_PARAMS["dataset"]
+FILE = _DATA_PARAMS["file"]
+TARGET = _DATA_PARAMS["target"]
+TIME_COLUMN = _DATA_PARAMS["time_column"]
 # Découpage temporel : on n'évalue jamais sur des mois vus à l'entraînement.
-SPLITS = {
-    "train": [0, 1, 2, 3, 4],
-    "val": [5],    # réglage des hyperparamètres et du seuil
-    "test": [6],   # évaluation finale, utilisée une seule fois
-    "prod": [7],   # données "futures" envoyées à l'API pour le monitoring
-}
+SPLITS = _DATA_PARAMS["splits"]
 
 
 def download(raw_dir: Path = RAW_DIR) -> Path:
@@ -50,9 +53,9 @@ def split_by_month(df: pd.DataFrame, out_dir: Path = PROCESSED_DIR) -> dict:
     out_dir.mkdir(parents=True, exist_ok=True)
     stats = {}
     for name, months in SPLITS.items():
-        part = df[df["month"].isin(months)]
+        part = df[df[TIME_COLUMN].isin(months)]
         part.to_parquet(out_dir / f"{name}.parquet", index=False)
-        stats[name] = (len(part), round(part["fraud_bool"].mean() * 100, 2))
+        stats[name] = (len(part), round(part[TARGET].mean() * 100, 2))
     return stats
 
 
