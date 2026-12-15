@@ -1,0 +1,47 @@
+schema: '2.0'
+stages:
+  split:
+    cmd: python -m src.data.download_data --skip-download
+    deps:
+    - path: data/raw/Base.csv
+      hash: md5
+      md5: 47b16cd0c697d1c6439efc145ae70124
+      size: 213427735
+    - path: src/data/download_data.py
+      hash: md5
+      md5: 9aa9140a8602a7b8a2b28b91db7c342d
+      size: 2431
+    params:
+      params.yaml:
+        data.splits:
+          train:
+          - 0
+          - 1
+          - 2
+          - 3
+          - 4
+          val:
+          - 5
+          test:
+          - 6
+          prod:
+          - 7
+        data.target: fraud_bool
+        data.time_column: month
+    outs:
+    - path: data/processed/prod.parquet
+      hash: md5
+      md5: bd276fd51ff2037dc09d2eca91c52d90
+      size: 7919469
+    - path: data/processed/test.parquet
+      hash: md5
+      md5: df47e466ff95e62b8a6be7aeae400526
+      size: 8852545
+    - path: data/processed/train.parquet
+      hash: md5
+      md5: 09fb9a244bb4b35aee81d4a61c0f5b35
+      size: 47593118
+    - path: data/processed/val.parquet
+      hash: md5
+      md5: 103aed69890bca72ffcf517572c2c33b
+      size: 9749282

@@ -55,6 +55,19 @@ python -m src.data.download_data
 Le script télécharge `Base.csv` puis le découpe par mois dans `data/processed/`
 (train : mois 0-4, val : mois 5, test : mois 6, prod : mois 7).
 
+## Versionnement des données (DVC)
+
+Les données ne sont pas dans Git : Git ne garde que de petits fichiers « étiquettes » (`.dvc`, `dvc.lock`)
+qui indiquent la version exacte des données utilisée.
+
+```bash
+dvc add data/raw/Base.csv   # versionne les données brutes (une fois, après téléchargement)
+dvc repro                   # relance uniquement les étapes du pipeline qui ont changé
+dvc dag                     # affiche l'enchaînement des étapes
+```
+
+Modifier un découpage dans `params.yaml` puis lancer `dvc repro` refait automatiquement l'étape concernée.
+
 ## Tests et qualité
 
 ```bash
@@ -67,9 +80,9 @@ pytest -q
 | Besoin | Outil | Statut |
 |---|---|---|
 | Reproductibilité | `params.yaml`, seeds, dépendances figées | en place |
-| Versionnement des données et modèles | DVC | à venir |
+| Versionnement des données et modèles | DVC | données et découpage en place, stockage distant à venir |
 | Suivi des expériences | MLflow | à venir |
-| Automatisation | DVC pipeline + GitHub Actions | CI en place, pipeline à compléter |
+| Automatisation | DVC pipeline + GitHub Actions | CI sur `dev`, `staging` et `main` ; pipeline à compléter |
 | Déploiement | FastAPI + Docker | à venir |
 | Monitoring | Evidently | à venir |
 
