@@ -13,3 +13,4 @@ kaggle>=1.6
 fastapi>=0.110
 uvicorn>=0.29
 evidently>=0.4
+six>=1.16  # dépendance manquante de kaggle 2.x
