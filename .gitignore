@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# Secrets - ne jamais commiter
+.env
+kaggle.json
+
+# Données (versionnées avec DVC, pas avec Git)
+/data/raw/*
+/data/processed/*
+!/data/raw/.gitkeep
+!/data/processed/.gitkeep
+
+# Modèles et artefacts d'expériences
+/models/*
+!/models/.gitkeep
+mlruns/
+mlartifacts/
+*.pkl
+*.joblib
+*.onnx
+
+# OS / éditeurs
+.DS_Store
+.idea/
+.vscode/
