@@ -2,5 +2,9 @@
     autostage = true
     remote = origin
 ['remote "origin"']
+<<<<<<< HEAD
     url = s3://fraud-detection-mlops-mbida/dvc
     endpointurl = https://s3.eu-central-003.backblazeb2.com
+=======
+    url = https://dagshub.com/TON_USER/fraud-detection-mlops.dvc
+>>>>>>> 71b391196793711031c1bf2c2bd286cb70316fdc
