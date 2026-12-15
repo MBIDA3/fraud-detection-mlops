@@ -1,0 +1,14 @@
+# Pipeline DVC. Les étapes suivantes seront ajoutées au fil du projet :
+#   features -> train -> evaluate
+# Lancer le pipeline : dvc repro
+stages:
+  split:
+    cmd: python -m src.data.download_data --skip-download
+    deps:
+      - src/data/download_data.py
+      - data/raw/Base.csv
+    outs:
+      - data/processed/train.parquet
+      - data/processed/val.parquet
+      - data/processed/test.parquet
+      - data/processed/prod.parquet
