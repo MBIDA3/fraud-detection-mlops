@@ -17,12 +17,14 @@ kaggle.json
 /data/raw/*.csv
 /data/raw/*.zip
 /data/processed/*.parquet
+/data/clean/*.parquet
 
 # Modèles et artefacts d'expériences
 /models/*
 !/models/.gitkeep
 mlruns/
 mlartifacts/
+mlflow.db
 *.pkl
 *.joblib
 *.onnx

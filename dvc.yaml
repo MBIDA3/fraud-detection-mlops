@@ -1,7 +1,7 @@
-# Pipeline DVC. Lancer : dvc repro
-# Les étapes suivantes seront ajoutées au fil du projet : features -> train -> evaluate
+# Pipeline DVC, une étape par phase du cycle data science.
+# Lancer : dvc repro      Voir l'enchaînement : dvc dag      Voir les scores : dvc metrics show
 stages:
-  split:
+  split:  # Récupération
     cmd: python -m src.data.download_data --skip-download
     deps:
       - src/data/download_data.py
@@ -15,3 +15,37 @@ stages:
       - data/processed/val.parquet
       - data/processed/test.parquet
       - data/processed/prod.parquet
+
+  clean:  # Nettoyage
+    cmd: python -m src.data.clean
+    deps:
+      - src/data/clean.py
+      - data/processed/train.parquet
+      - data/processed/val.parquet
+      - data/processed/test.parquet
+      - data/processed/prod.parquet
+    params:
+      - clean
+    outs:
+      - data/clean/train.parquet
+      - data/clean/val.parquet
+      - data/clean/test.parquet
+      - data/clean/prod.parquet
+
+  train:  # Modélisation + évaluation sur la validation
+    cmd: python -m src.models.train
+    deps:
+      - src/models/train.py
+      - src/models/metrics.py
+      - src/features/preprocess.py
+      - data/clean/train.parquet
+      - data/clean/val.parquet
+    params:
+      - seed
+      - train
+      - evaluation.target_fpr
+    outs:
+      - models/model.joblib
+    metrics:
+      - reports/metrics.json:
+          cache: false
