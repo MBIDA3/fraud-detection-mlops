@@ -12,3 +12,19 @@ stages:
       - data/processed/val.parquet
       - data/processed/test.parquet
       - data/processed/prod.parquet
+  features:
+    cmd: python -m src.data.preprocess
+    deps:
+      - src/data/preprocess.py
+      - data/processed/train.parquet
+      - data/processed/val.parquet
+      - data/processed/test.parquet
+      - data/processed/prod.parquet
+    params:
+      - data.target
+      - data.time_column
+      - data.splits
+      - preprocessing
+    outs:
+      - data/features
+      - models/preprocessor.joblib
