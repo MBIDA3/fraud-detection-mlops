@@ -11,18 +11,20 @@ venv/
 .env
 kaggle.json
 
-# Données (versionnées avec DVC, pas avec Git)
-/data/raw/*
-/data/processed/*
-/data/features/
-!/data/raw/.gitkeep
-!/data/processed/.gitkeep
+# Données : versionnées avec DVC, pas avec Git.
+# DVC crée lui-même les .gitignore qui excluent les gros fichiers ;
+# Git ne garde que les petits fichiers .dvc et dvc.lock (les "étiquettes").
+/data/raw/*.csv
+/data/raw/*.zip
+/data/processed/*.parquet
+/data/clean/*.parquet
 
 # Modèles et artefacts d'expériences
 /models/*
 !/models/.gitkeep
 mlruns/
 mlartifacts/
+mlflow.db
 *.pkl
 *.joblib
 *.onnx

@@ -1,30 +1,51 @@
-# Pipeline DVC. Les étapes suivantes seront ajoutées au fil du projet :
-#   features -> train -> evaluate
-# Lancer le pipeline : dvc repro
+# Pipeline DVC, une étape par phase du cycle data science.
+# Lancer : dvc repro      Voir l'enchaînement : dvc dag      Voir les scores : dvc metrics show
 stages:
-  split:
+  split:  # Récupération
     cmd: python -m src.data.download_data --skip-download
     deps:
       - src/data/download_data.py
       - data/raw/Base.csv
+    params:
+      - data.splits
+      - data.target
+      - data.time_column
     outs:
       - data/processed/train.parquet
       - data/processed/val.parquet
       - data/processed/test.parquet
       - data/processed/prod.parquet
-  features:
-    cmd: python -m src.data.preprocess
+
+  clean:  # Nettoyage
+    cmd: python -m src.data.clean
     deps:
-      - src/data/preprocess.py
+      - src/data/clean.py
       - data/processed/train.parquet
       - data/processed/val.parquet
       - data/processed/test.parquet
       - data/processed/prod.parquet
     params:
-      - data.target
-      - data.time_column
-      - data.splits
-      - preprocessing
+      - clean
     outs:
-      - data/features
-      - models/preprocessor.joblib
+      - data/clean/train.parquet
+      - data/clean/val.parquet
+      - data/clean/test.parquet
+      - data/clean/prod.parquet
+
+  train:  # Modélisation + évaluation sur la validation
+    cmd: python -m src.models.train
+    deps:
+      - src/models/train.py
+      - src/models/metrics.py
+      - src/features/preprocess.py
+      - data/clean/train.parquet
+      - data/clean/val.parquet
+    params:
+      - seed
+      - train
+      - evaluation.target_fpr
+    outs:
+      - models/model.joblib
+    metrics:
+      - reports/metrics.json:
+          cache: false

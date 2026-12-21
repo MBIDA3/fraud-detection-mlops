@@ -2,8 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, staging, dev]
   pull_request:
+    branches: [main, staging, dev]
 
 jobs:
   lint-and-test:
@@ -20,3 +21,17 @@ jobs:
         run: ruff check .
       - name: Tests (pytest)
         run: pytest -q
+
+  dvc-pipeline:
+    # Vérifie que dvc.yaml et params.yaml sont valides.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Installer DVC
+        run: pip install dvc
+      - name: Vérifier le pipeline
+        run: dvc stage list
