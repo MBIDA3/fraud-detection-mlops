@@ -17,6 +17,7 @@ kaggle.json
 /data/raw/*.csv
 /data/raw/*.zip
 /data/processed/*.parquet
+/data/features/
 
 # Modèles et artefacts d'expériences
 /models/*
