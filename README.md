@@ -59,6 +59,10 @@ Le script télécharge `Base.csv` puis le découpe par mois dans `data/processed
 
 Le projet suit les six étapes du cycle présenté en cours. Chaque étape est une étape du pipeline DVC.
 
+> 📋 **Processus de développement obligatoire** : ces six étapes sont des **portes non
+> contournables**, avec leurs règles d'or et leur « Definition of Done ». Voir
+> **[docs/PROCESSUS.md](docs/PROCESSUS.md)** — à lire et à respecter avant toute contribution.
+
 | Étape | Où | Ce qui est fait |
 |---|---|---|
 | 1. Récupération | `src/data/download_data.py` (étape `split`) | Téléchargement de BAF, découpage temporel par mois |
@@ -113,4 +117,6 @@ Voir [AI_USAGE.md](AI_USAGE.md). Contribution de l'IA et de l'équipe détaillé
 
 ## Contribuer
 
-Voir [CONTRIBUTING.md](CONTRIBUTING.md).
+Voir [CONTRIBUTING.md](CONTRIBUTING.md) pour le flux Git, et surtout
+[docs/PROCESSUS.md](docs/PROCESSUS.md) pour le **processus de développement obligatoire**
+(les six portes du cycle data science et les règles d'or à ne jamais enfreindre).
