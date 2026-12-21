@@ -15,8 +15,9 @@ l'intégralité du travail.
 | Choix du sujet et du jeu de données | Propositions et comparaison des options | Choix final, validation avec l'enseignant |
 | Structure du dépôt, CI, script de découpage des données | Génération du squelette initial (commits signés au nom de MBIDA3 au début du projet) | Relecture, adaptation, tests, exécution |
 | Mise en place de DVC (branche `feat/dvc`) | Initialisation, pipeline `split`, adaptation de la CI | Versionnement des vraies données (`dvc add`), exécution, revue de la PR |
-| Analyse exploratoire (EDA) et préprocessing | Code du notebook `01_eda.ipynb` (graphiques et tableaux) et du script de préprocessing, explications | Exécution sur les vraies données, rédaction des observations et des décisions, vérification des conclusions |
-| Modélisation et choix des métriques | _à compléter_ | _à compléter_ |
+| Analyse exploratoire (EDA) | Code du notebook `01_eda.ipynb` (graphiques et tableaux) | Exécution sur les vraies données, rédaction des observations et des décisions |
+| Nettoyage, prétraitement et modèles de référence (branche `feat/baseline`) | Code des étapes `clean` et `train`, métriques, suivi MLflow | Exécution sur les vraies données, analyse des résultats, choix du critère d'acceptation |
+| Modèles avancés et optimisation | _à compléter_ | _à compléter_ |
 | Pipeline MLOps (DVC, MLflow, CI/CD) | _à compléter_ | _à compléter_ |
 | API et monitoring | _à compléter_ | _à compléter_ |
 | Documentation | _à compléter_ | _à compléter_ |
