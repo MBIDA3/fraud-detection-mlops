@@ -13,30 +13,30 @@ data:
     test: [6]   # évaluation finale, utilisée une seule fois
     prod: [7]   # données "futures" pour la démo de monitoring
 
-evaluation:
-  target_fpr: 0.05          # métrique métier : rappel à 5 % de faux positifs
-  min_recall_at_fpr: null   # critère d'acceptation à fixer dans la proposition
-
-preprocessing:
-  input_dir: data/processed
-  output_dir: data/features
-  preprocessor_path: models/preprocessor.joblib
-  drop_columns: [device_fraud_count]
-  missing_minus_one:
+clean:
+  # Dans BAF, une valeur négative signifie "manquant" pour ces colonnes
+  # (voir la fiche du jeu de données). On les remplace par NaN.
+  negative_as_missing:
     - prev_address_months_count
     - current_address_months_count
+    - intended_balcon_amount
     - bank_months_count
     - session_length_in_minutes
     - device_distinct_emails_8w
-  missing_negative:
-    - intended_balcon_amount
-  categorical_columns: [payment_type, employment_status, housing_status, source, device_os]
-  binary_columns:
-    - email_is_free
-    - phone_home_valid
-    - phone_mobile_valid
-    - has_other_cards
-    - foreign_request
-    - keep_alive_session
-  impute_strategy: median
-  scale_numeric: true
+  # Colonnes retirées : constantes ou sans lien avec la prédiction.
+  drop_columns:
+    - device_fraud_count   # toujours égale à 0 dans Base.csv
+
+train:
+  # Modèles comparés dans cette étape (les modèles avancés viendront ensuite).
+  models: [dummy, logreg]
+  logreg:
+    C: 1.0
+    max_iter: 1000
+  mlflow:
+    tracking_uri: sqlite:///mlflow.db
+    experiment: fraud-detection
+
+evaluation:
+  target_fpr: 0.05          # métrique métier : rappel à 5 % de faux positifs
+  min_recall_at_fpr: null   # critère d'acceptation à fixer après les premiers résultats
