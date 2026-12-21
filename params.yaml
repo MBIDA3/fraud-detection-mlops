@@ -16,3 +16,27 @@ data:
 evaluation:
   target_fpr: 0.05          # métrique métier : rappel à 5 % de faux positifs
   min_recall_at_fpr: null   # critère d'acceptation à fixer dans la proposition
+
+preprocessing:
+  input_dir: data/processed
+  output_dir: data/features
+  preprocessor_path: models/preprocessor.joblib
+  drop_columns: [device_fraud_count]
+  missing_minus_one:
+    - prev_address_months_count
+    - current_address_months_count
+    - bank_months_count
+    - session_length_in_minutes
+    - device_distinct_emails_8w
+  missing_negative:
+    - intended_balcon_amount
+  categorical_columns: [payment_type, employment_status, housing_status, source, device_os]
+  binary_columns:
+    - email_is_free
+    - phone_home_valid
+    - phone_mobile_valid
+    - has_other_cards
+    - foreign_request
+    - keep_alive_session
+  impute_strategy: median
+  scale_numeric: true
