@@ -18,14 +18,16 @@ l'intégralité du travail.
 | Analyse exploratoire (EDA) | Code du notebook `01_eda.ipynb` (graphiques et tableaux) | Exécution sur les vraies données, rédaction des observations et des décisions |
 | Nettoyage, prétraitement et modèles de référence (branche `feat/baseline`) | Code des étapes `clean` et `train`, métriques, suivi MLflow | Exécution sur les vraies données, analyse des résultats, choix du critère d'acceptation |
 | Modèles avancés et optimisation | _à compléter_ | _à compléter_ |
-| Pipeline MLOps (DVC, MLflow, CI/CD) | _à compléter_ | _à compléter_ |
+| Pipeline MLOps (DVC, MLflow, CI/CD) | Script `scripts/verifier_portes.py` et job CI `verification-portes` : preuve automatique, reproductible sur GitHub, que les portes 1-3 du cycle tiennent | Relecture, exécution |
 | API et monitoring | _à compléter_ | _à compléter_ |
 | Documentation | _à compléter_ | _à compléter_ |
 
 ## Règles de l'équipe
 
-- À partir de la branche `feat/eda`, les commits écrits par l'IA ont pour auteur **« Claude (IA) »**,
-  pour que l'historique Git distingue clairement sa contribution.
+- La contribution de l'IA est déclarée dans le tableau ci-dessus : **c'est la référence qui fait foi**,
+  quel que soit l'auteur Git du commit. Les commits peuvent être faits au nom de leur auteur dans le
+  dépôt (ex. MBIDA3) ; la mention **« Claude (IA) »** reste utilisée pour marquer un commit entièrement
+  généré par l'IA.
 
 - Tout code généré par l'IA est relu, compris et testé avant d'être commité.
 - Aucune donnée sensible ni identifiant n'est envoyé à un outil d'IA.
