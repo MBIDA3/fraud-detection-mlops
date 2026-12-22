@@ -1,4 +1,3 @@
-#!/usr/bin/env python
 """Vérification automatique des portes du cycle data science (voir docs/PROCESSUS.md).
 
 Contrôle, de façon reproductible, la « Definition of Done » des portes déjà
@@ -29,6 +28,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+# Imports du projet : après l'ajout de ROOT au sys.path.
+import pandas as pd
+
+from src.data.clean import clean
+from src.data.download_data import SPLITS
+
 controles: list[tuple[str, bool, str]] = []
 
 
@@ -48,8 +53,6 @@ verifier("P1 - pipeline verrouille (dvc.lock present)", (ROOT / "dvc.lock").exis
 cfg = ROOT / ".dvc" / "config"
 verifier("P1 - remote DVC configure", cfg.exists() and "url" in cfg.read_text(encoding="utf-8"))
 
-from src.data.download_data import SPLITS  # noqa: E402
-
 mois = [m for mois_du_jeu in SPLITS.values() for m in mois_du_jeu]
 verifier("P1 - decoupage temporel a mois disjoints", len(mois) == len(set(mois)), f"mois={sorted(mois)}")
 verifier(
@@ -61,10 +64,6 @@ verifier(
 # ----------------------------------------------------------------------------
 # Porte 2 — Nettoyage
 # ----------------------------------------------------------------------------
-import pandas as pd  # noqa: E402
-
-from src.data.clean import clean  # noqa: E402
-
 df = pd.DataFrame({"a": [-1, 5], "b": [1, 2], "const": [0, 0]})
 out = clean(df, ["a"], ["const"])
 p2 = (
