@@ -43,7 +43,7 @@ stages:
     params:
       - seed
       - train
-      - evaluation.target_fpr
+      - evaluation
     outs:
       - models/model.joblib
     metrics:
