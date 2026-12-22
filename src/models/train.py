@@ -1,12 +1,24 @@
-"""Étape « Modélisation » : entraîne et compare les modèles de référence.
+"""Étape « Modélisation » (porte 4) : compare plusieurs modèles et choisit le meilleur.
 
-Démarche du cours (page 21) : 1) choisir l'estimateur et ses hyperparamètres,
-2) l'entraîner (fit), 3) l'évaluer, 4) l'utiliser (predict). L'évaluation se fait
-sur le jeu de validation (mois 5) : le test (mois 6) reste intact jusqu'à la fin.
+Le protocole est figé dans docs/MODELISATION.md et paramétré dans params.yaml
+(section `train`). En résumé :
 
-Chaque modèle est enregistré dans MLflow (paramètres, métriques, modèle) pour pouvoir
-comparer les expériences. Le meilleur modèle (PR-AUC sur la validation) est sauvegardé
-dans models/model.joblib et ses métriques dans reports/metrics.json (suivi par DVC).
+1. On compare les modèles de `train.models` (dummy, logreg, random_forest,
+   hist_gradient_boosting, xgboost).
+2. Pour chacun, les hyperparamètres sont cherchés par `GridSearchCV` avec une
+   **validation croisée temporelle** (jamais de K-fold aléatoire) — grilles,
+   nombre de plis et métrique dans `train.search`.
+3. Chaque modèle est entraîné sur le train (mois 0-4) et évalué sur la
+   **validation** (mois 5). Le **test (mois 6) reste intact** pour la porte 5.
+4. On choisit le meilleur modèle sur la PR-AUC, puis on confronte le **critère
+   d'acceptation** (`evaluation.min_recall_at_fpr`) : la porte 4 n'est validée
+   que si le modèle bat nettement `dummy` ET atteint le rappel exigé.
+
+Chaque run est tracé dans MLflow (paramètres, métriques). Le meilleur modèle est
+sauvegardé dans models/model.joblib et le verdict dans reports/metrics.json.
+
+xgboost et mlflow sont importés paresseusement : ainsi ce module s'importe (et se
+teste) avec seulement scikit-learn.
 
 Usage :
     python -m src.models.train
@@ -16,10 +28,11 @@ import json
 from pathlib import Path
 
 import joblib
-import mlflow
 import pandas as pd
 from sklearn.dummy import DummyClassifier
+from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import GridSearchCV, TimeSeriesSplit
 from sklearn.pipeline import Pipeline
 
 from src.config import load_params
@@ -31,64 +44,126 @@ MODEL_PATH = Path("models/model.joblib")
 METRICS_PATH = Path("reports/metrics.json")
 
 
-def make_estimator(name: str, params: dict, seed: int):
+def make_estimator(name: str, seed: int, scale_pos_weight: float = 1.0):
+    """Renvoie (estimateur, besoin_de_mise_à_l_échelle).
+
+    Le déséquilibre est géré sans fabriquer de fausses données :
+    `class_weight="balanced"` (logreg, forêt, boosting sklearn) ou
+    `scale_pos_weight` (xgboost). Seul le modèle linéaire a besoin d'une mise à
+    l'échelle ; les arbres y sont insensibles.
+    """
     if name == "dummy":
         # Référence naïve : prédit au hasard selon la proportion de fraudes.
-        return DummyClassifier(strategy="stratified", random_state=seed), True
+        return DummyClassifier(strategy="stratified", random_state=seed), False
     if name == "logreg":
-        # class_weight="balanced" compense le déséquilibre sans créer de fausses données (pas de SMOTE).
-        p = params["logreg"]
+        return LogisticRegression(max_iter=1000, class_weight="balanced", random_state=seed), True
+    if name == "random_forest":
+        return RandomForestClassifier(class_weight="balanced", random_state=seed, n_jobs=1), False
+    if name == "hist_gradient_boosting":
+        return HistGradientBoostingClassifier(class_weight="balanced", random_state=seed), False
+    if name == "xgboost":
+        # lazy : dépendance lourde, absente de la CI de lint
+        from xgboost import XGBClassifier
+
         return (
-            LogisticRegression(C=p["C"], max_iter=p["max_iter"], class_weight="balanced", random_state=seed),
-            True,
+            XGBClassifier(
+                tree_method="hist",
+                eval_metric="aucpr",
+                scale_pos_weight=scale_pos_weight,
+                random_state=seed,
+                n_jobs=1,
+            ),
+            False,
         )
     raise ValueError(f"Modèle inconnu : {name}")
 
 
+def temporal_cv(n_splits: int) -> TimeSeriesSplit:
+    """Validation croisée respectant l'ordre du temps (les données doivent être triées)."""
+    return TimeSeriesSplit(n_splits=n_splits)
+
+
+def passes_acceptance(metrics: dict, dummy_metrics: dict, target_fpr: float, min_recall) -> bool:
+    """Critère d'acceptation de la porte 4 : battre `dummy` ET rappel@FPR ≥ seuil.
+
+    Si `min_recall` vaut None, il suffit de battre `dummy` (le seuil n'est pas encore fixé).
+    """
+    recall_key = f"recall_at_{int(target_fpr * 100)}pct_fpr"
+    beats_dummy = metrics["pr_auc"] > dummy_metrics["pr_auc"]
+    meets_recall = min_recall is None or metrics[recall_key] >= min_recall
+    return bool(beats_dummy and meets_recall)
+
+
 def main():
+    import mlflow  # lazy : absent de la CI de lint ; requis seulement à l'exécution
+
     params = load_params()
     target = params["data"]["target"]
+    time_col = params["data"]["time_column"]
     seed = params["seed"]
     target_fpr = params["evaluation"]["target_fpr"]
-    train_params = params["train"]
+    min_recall = params["evaluation"]["min_recall_at_fpr"]
+    selection_metric = params["evaluation"]["selection_metric"]
+    search = params["train"]["search"]
 
-    train = pd.read_parquet(CLEAN_DIR / "train.parquet")
+    # Tri par le temps : TimeSeriesSplit suppose les lignes ordonnées chronologiquement.
+    train = pd.read_parquet(CLEAN_DIR / "train.parquet").sort_values(time_col).reset_index(drop=True)
     val = pd.read_parquet(CLEAN_DIR / "val.parquet")
-    exclude = [target, params["data"]["time_column"]]  # le mois sert au découpage, pas à prédire
+    exclude = [target, time_col]  # le mois sert au découpage, pas à prédire
     numerical, categorical = split_columns(train, exclude)
-    X_train, y_train = train[numerical + categorical], train[target]
-    X_val, y_val = val[numerical + categorical], val[target]
+    cols = numerical + categorical
+    X_train, y_train = train[cols], train[target]
+    X_val, y_val = val[cols], val[target]
 
-    mlflow.set_tracking_uri(train_params["mlflow"]["tracking_uri"])
-    mlflow.set_experiment(train_params["mlflow"]["experiment"])
+    # Poids de la classe positive pour xgboost = nb négatifs / nb positifs.
+    positives = int(y_train.sum())
+    scale_pos_weight = float((len(y_train) - positives) / max(positives, 1))
 
+    mlflow.set_tracking_uri(params["train"]["mlflow"]["tracking_uri"])
+    mlflow.set_experiment(params["train"]["mlflow"]["experiment"])
+
+    cv = temporal_cv(search["cv_temporal_splits"])
     results = {}
-    for name in train_params["models"]:
-        estimator, scale = make_estimator(name, train_params, seed)
+    for name in params["train"]["models"]:
+        estimator, scale = make_estimator(name, seed, scale_pos_weight)
         pipeline = Pipeline(
             [("preprocess", build_preprocessor(numerical, categorical, scale)), ("model", estimator)]
         )
+        grid = {f"model__{k}": v for k, v in search["grids"].get(name, {}).items()}
         with mlflow.start_run(run_name=name):
-            pipeline.fit(X_train, y_train)
-            scores = pipeline.predict_proba(X_val)[:, 1]
+            if grid:
+                srch = GridSearchCV(
+                    pipeline, grid, scoring=search["scoring"], cv=cv, n_jobs=-1, refit=True
+                )
+                srch.fit(X_train, y_train)
+                best = srch.best_estimator_
+                mlflow.log_params({f"best__{k}": v for k, v in srch.best_params_.items()})
+            else:
+                best = pipeline.fit(X_train, y_train)
+            scores = best.predict_proba(X_val)[:, 1]
             metrics = evaluate(y_val, scores, target_fpr)
-            mlflow.log_params({"model": name, "seed": seed, **estimator.get_params()})
+            mlflow.log_params({"model": name, "seed": seed})
             mlflow.log_metrics({f"val_{k}": v for k, v in metrics.items()})
-            # Format skops (plus sûr que pickle) ; numpy.dtype vient du OneHotEncoder.
-            mlflow.sklearn.log_model(pipeline, name="model", skops_trusted_types=["numpy.dtype"])
-        results[name] = (metrics, pipeline)
-        print(f"{name:<8} " + "  ".join(f"{k}={v:.4f}" for k, v in metrics.items()))
+        results[name] = (metrics, best)
+        print(f"{name:<22} " + "  ".join(f"{k}={v:.4f}" for k, v in metrics.items()))
 
-    best = max(results, key=lambda n: results[n][0]["pr_auc"])
-    best_metrics, best_pipeline = results[best]
+    best_name = max(results, key=lambda n: results[n][0][selection_metric])
+    best_metrics, best_pipeline = results[best_name]
+    dummy_metrics = results.get("dummy", (best_metrics, None))[0]
+    accepted = passes_acceptance(best_metrics, dummy_metrics, target_fpr, min_recall)
+
     MODEL_PATH.parent.mkdir(parents=True, exist_ok=True)
     METRICS_PATH.parent.mkdir(parents=True, exist_ok=True)
     joblib.dump(best_pipeline, MODEL_PATH)
-    METRICS_PATH.write_text(
-        json.dumps({"best_model": best, **{f"val_{k}": v for k, v in best_metrics.items()}}, indent=2),
-        encoding="utf-8",
-    )
-    print(f"Meilleur modèle : {best} -> {MODEL_PATH}")
+    report = {
+        "best_model": best_name,
+        "porte_4_validee": accepted,
+        "critere": {"target_fpr": target_fpr, "min_recall_at_fpr": min_recall},
+        **{f"val_{k}": v for k, v in best_metrics.items()},
+    }
+    METRICS_PATH.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    verdict = "VALIDÉE" if accepted else "NON VALIDÉE — itérer (features, modèles, réglages)"
+    print(f"Meilleur modèle : {best_name} -> {MODEL_PATH} | Porte 4 : {verdict}")
 
 
 if __name__ == "__main__":

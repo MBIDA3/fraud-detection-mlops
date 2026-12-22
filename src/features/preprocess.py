@@ -30,6 +30,8 @@ def build_preprocessor(numerical: list[str], categorical: list[str], scale: bool
     return ColumnTransformer(
         [
             ("num", Pipeline(numeric_steps), numerical),
-            ("cat", OneHotEncoder(handle_unknown="ignore"), categorical),
+            # sparse_output=False : HistGradientBoosting n'accepte pas l'entrée creuse ;
+            # dense convient à tous les modèles (peu de colonnes catégorielles dans BAF).
+            ("cat", OneHotEncoder(handle_unknown="ignore", sparse_output=False), categorical),
         ]
     )
