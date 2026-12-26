@@ -14,8 +14,8 @@ Source : https://www.kaggle.com/datasets/sgpjesus/bank-account-fraud-dataset-neu
 ## Objectifs
 
 1. Construire un modèle de classification supervisée capable de repérer les fraudes.
-2. Comparer plusieurs modèles : référence naïve, régression logistique, Random Forest, XGBoost, LightGBM,
-   ainsi que les modèles du cours (KNN, et Isolation Forest en détection d'anomalies non supervisée).
+2. Comparer 4 modèles, face à une référence naïve : régression logistique, KNN (vu en cours), Random Forest
+   et XGBoost. Aucun n'est fixé à l'avance : le meilleur sera choisi à l'issue des expériences.
 3. Expliquer les décisions du modèle (SHAP).
 4. Industrialiser : pipeline reproductible, suivi d'expériences, déploiement d'une API, monitoring de la dérive.
 

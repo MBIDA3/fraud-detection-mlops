@@ -3,9 +3,9 @@
 Le protocole est figé dans docs/MODELISATION.md et paramétré dans params.yaml
 (section `train`). En résumé :
 
-1. On compare les modèles de `train.models` : ceux de la présentation (dummy,
-   logreg, random_forest, xgboost, lightgbm) et ceux du cours (knn, entraîné sur
-   un échantillon, et isolation_forest, non supervisé).
+1. On compare les modèles de `train.models` : 4 modèles (logreg, knn entraîné sur
+   un échantillon, random_forest, xgboost) face à la référence naïve `dummy`.
+   isolation_forest, lightgbm et hist_gradient_boosting sont codés et en réserve.
 2. Pour chacun, les hyperparamètres sont cherchés par `GridSearchCV` avec une
    **validation croisée temporelle** (jamais de K-fold aléatoire) — grilles,
    nombre de plis et métrique dans `train.search`.

@@ -72,6 +72,9 @@ validation signale un sur-entraînement.
 
 ## 3. Modèles comparés — et pourquoi
 
+**4 modèles, un par grande famille**, comparés à la référence naïve. Aucun n'est
+choisi à l'avance : le meilleur est retenu sur la validation, à l'issue des expériences.
+
 Choix guidé par les caractéristiques des données : **tabulaire**, **classification
 binaire**, **~750 000 lignes** en entraînement, **~1 % de fraudes**, mélange
 numérique + catégoriel, interactions non linéaires probables. On s'appuie sur le
@@ -83,9 +86,8 @@ numérique + catégoriel, interactions non linéaires probables. On s'appuie sur
 | `logreg` | Linéaire, simple | Point de départ **interprétable** et rapide. Si un modèle complexe ne le bat pas, sa complexité ne se justifie pas. |
 | `random_forest` | Ensemble d'arbres (bagging) | Capte **non-linéarités et interactions**, robuste aux valeurs extrêmes et aux échelles. |
 | `knn` | Plus proches voisins (**TP du cours**) | Le modèle étudié en cours (pages 28, 37-40). Il compare chaque demande à celles du train : on l'entraîne sur un **échantillon de 50 000 lignes** pour qu'il reste utilisable, et on règle `n_neighbors` par `GridSearchCV`, comme dans le TP. |
-| `isolation_forest` | Détection d'anomalies, **non supervisé** (cours, pages 32-33) | Apprend **sans les étiquettes** : une fraude est une anomalie. Montre l'autre famille d'apprentissage du cours ; `contamination` = taux de fraude du train. |
 | `xgboost` | Boosting d'arbres | **Standard de la détection de fraude**, régularisation explicite. |
-| `lightgbm` | Boosting d'arbres (histogrammes) | Prévu dans la présentation du sujet : très rapide sur ~700 000 lignes, souvent le meilleur sur tabulaire. Sa comparaison avec XGBoost montre l'effet de deux implémentations du boosting. |
+
 
 ---
 
@@ -96,7 +98,8 @@ numérique + catégoriel, interactions non linéaires probables. On s'appuie sur
 | **SVM à noyau (SVC)** | Coût ~quadratique/cubique en nombre de lignes → **infaisable** à cette échelle. |
 | **Naïve Bayes** | Suppose les variables **indépendantes** (faux ici, elles sont corrélées) → plafond de performance bas. |
 | **Réseau de neurones / deep learning** | Sur du tabulaire, les arbres battent presque toujours les réseaux, plus durs à régler et à justifier. Le deep learning brille sur image/texte. |
-| **HistGradientBoosting** | Même famille que LightGBM (boosting par histogrammes), qui le remplace pour suivre la présentation. Gardé en réserve dans `train.py`. |
+| **LightGBM / HistGradientBoosting** | Même famille que XGBoost (boosting d'arbres) : on garde **un seul** représentant par famille. Codés et gardés en réserve dans `train.py`. |
+| **Isolation Forest** (cours, pages 32-33) | Non supervisé : il n'utilise pas les étiquettes, alors qu'on les a. Codé et gardé en réserve pour une comparaison complémentaire. |
 
 ---
 
@@ -159,7 +162,7 @@ obtenu à chacun sont écrits dans `reports/metrics.json` (`seuils_decision`).
 | Ne jamais apprendre sur les données d'évaluation ; train / validation / test | 19, 34-37 | découpage temporel mois 0-4 / 5 / 6 |
 | scikit-learn : estimateur → `fit` → `score` → `predict` | 20-21 | `Pipeline` dans `train.py` ; `score` remplacé par la PR-AUC (`scoring: average_precision`) car l'accuracy est trompeuse |
 | KNN (`KNeighborsClassifier`) et réglage de `n_neighbors` | 28, 37 | modèle `knn` + grille `n_neighbors` |
-| Isolation Forest, `contamination` | 32-33 | modèle `isolation_forest` (non supervisé) |
+| Isolation Forest, `contamination` | 32-33 | modèle `isolation_forest`, codé et gardé en réserve |
 | Validation croisée, `GridSearchCV` | 38-40 | `GridSearchCV` + `TimeSeriesSplit` (K-fold version temporelle) |
 | Courbe d'apprentissage, courbe de validation | 40-41 | étape `diagnostics` |
 | `OneHotEncoder` plutôt que des nombres « sans réel sens arithmétique » | 42-44 | `src/features/preprocess.py` |

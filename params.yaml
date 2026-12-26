@@ -30,9 +30,11 @@ clean:
 train:
   # Modèles comparés à la porte 4. Le POURQUOI de chaque choix (et des modèles
   # écartés : SVM, réseau de neurones...) est dans docs/MODELISATION.md.
-  # - présentation du sujet : dummy, logreg, random_forest, xgboost, lightgbm
-  # - cours : knn (TP du cours) et isolation_forest (détection d'anomalies)
-  models: [dummy, logreg, knn, isolation_forest, random_forest, xgboost, lightgbm]
+  # 4 modèles, un par grande famille, face à la référence naïve (dummy) :
+  # linéaire (logreg), distance (knn, vu en cours), bagging d'arbres (random_forest),
+  # boosting d'arbres (xgboost). Le meilleur est choisi sur la validation.
+  # En réserve, déjà codés : isolation_forest, lightgbm, hist_gradient_boosting.
+  models: [dummy, logreg, knn, random_forest, xgboost]
   # KNN compare chaque demande à toutes celles du train : on l'entraîne sur un
   # échantillon (ordre du temps conservé) pour qu'il reste utilisable.
   subsample:
