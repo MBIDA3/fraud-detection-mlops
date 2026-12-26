@@ -14,7 +14,8 @@ Source : https://www.kaggle.com/datasets/sgpjesus/bank-account-fraud-dataset-neu
 ## Objectifs
 
 1. Construire un modèle de classification supervisée capable de repérer les fraudes.
-2. Comparer plusieurs modèles (référence naïve, régression logistique, Random Forest, XGBoost, LightGBM).
+2. Comparer plusieurs modèles : référence naïve, régression logistique, Random Forest, XGBoost, LightGBM,
+   ainsi que les modèles du cours (KNN, et Isolation Forest en détection d'anomalies non supervisée).
 3. Expliquer les décisions du modèle (SHAP).
 4. Industrialiser : pipeline reproductible, suivi d'expériences, déploiement d'une API, monitoring de la dérive.
 
@@ -23,7 +24,8 @@ Source : https://www.kaggle.com/datasets/sgpjesus/bank-account-fraud-dataset-neu
 - **PR-AUC** : adaptée au fort déséquilibre des classes (l'accuracy est trompeuse).
 - **Rappel à 5 % de faux positifs** : métrique métier, proportion de fraudes détectées pour un taux
   de clients honnêtes bloqués plafonné.
-- Critère d'acceptation : _à fixer après les premiers résultats de référence_.
+- Critère d'acceptation : **rappel ≥ 50 % à 5 % de faux positifs** sur la validation (à valider avec le professeur).
+- Décision en trois niveaux : accepter, vérifier (seuil à 5 % de faux positifs) ou bloquer (seuil à 1 %).
 
 ## Protocole d'évaluation
 

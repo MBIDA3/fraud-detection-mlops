@@ -29,10 +29,14 @@ clean:
 
 train:
   # Modèles comparés à la porte 4. Le POURQUOI de chaque choix (et des modèles
-  # écartés : KNN, SVM, réseau de neurones...) est dans docs/MODELISATION.md.
-  # Les estimateurs avancés et la recherche d'hyperparamètres sont câblés dans
-  # train.py à l'étape de modélisation proprement dite (PR dédiée).
-  models: [dummy, logreg, random_forest, hist_gradient_boosting, xgboost]
+  # écartés : SVM, réseau de neurones...) est dans docs/MODELISATION.md.
+  # - présentation du sujet : dummy, logreg, random_forest, xgboost, lightgbm
+  # - cours : knn (TP du cours) et isolation_forest (détection d'anomalies)
+  models: [dummy, logreg, knn, isolation_forest, random_forest, xgboost, lightgbm]
+  # KNN compare chaque demande à toutes celles du train : on l'entraîne sur un
+  # échantillon (ordre du temps conservé) pour qu'il reste utilisable.
+  subsample:
+    knn: 50000
   # Réglage des hyperparamètres par validation croisée TEMPORELLE (jamais de
   # K-fold aléatoire, qui ferait apprendre le futur). On choisit le modèle sur
   # la PR-AUC, mesurée en validation ; le test reste intact.
@@ -48,15 +52,22 @@ train:
         n_estimators: [200, 400]
         max_depth: [null, 10, 20]
         min_samples_leaf: [1, 20]
-      hist_gradient_boosting:
+      hist_gradient_boosting:   # en réserve (remplacé par lightgbm)
         learning_rate: [0.05, 0.1]
         max_leaf_nodes: [31, 63]
         l2_regularization: [0.0, 1.0]
+      knn:
+        n_neighbors: [5, 25, 51]   # le réglage cherché dans le TP du cours
+        weights: [uniform, distance]
       xgboost:
         n_estimators: [300, 600]
         max_depth: [4, 6]
         learning_rate: [0.05, 0.1]
         subsample: [0.8, 1.0]
+      lightgbm:
+        n_estimators: [300, 600]
+        num_leaves: [31, 63]
+        learning_rate: [0.05, 0.1]
   mlflow:
     tracking_uri: sqlite:///mlflow.db
     experiment: fraud-detection
@@ -66,5 +77,15 @@ evaluation:
   selection_metric: pr_auc   # on choisit le modèle sur la PR-AUC (en validation)
   # Critère d'acceptation : la porte 4 n'est validée que si le modèle retenu
   # bat nettement dummy ET atteint ce rappel à 5 % de FPR sur la validation.
-  # Seuil à recalibrer après le 1er run réel si aucun modèle ne l'atteint.
-  min_recall_at_fpr: 0.60
+  # Objectif de la présentation : détecter au moins la moitié des fraudes en
+  # dérangeant au plus 5 % des clients honnêtes (à faire valider par le professeur).
+  min_recall_at_fpr: 0.50
+  # Décision en 3 niveaux (slide 4), seuils fixés sur la validation :
+  # bloquer si très sûr (1 % de faux positifs), vérifier jusqu'à 5 %, sinon accepter.
+  review_fpr: 0.05
+  block_fpr: 0.01
+
+diagnostics:
+  # Courbes d'apprentissage et de validation du modèle retenu (cours, pages 40-41),
+  # calculées sur un échantillon du train pour rester rapides.
+  sample_size: 300000

@@ -82,8 +82,10 @@ numérique + catégoriel, interactions non linéaires probables. On s'appuie sur
 | `dummy` | Référence naïve | **Obligatoire** : avec 1 % de fraudes, « toujours pas fraude » = 99 % d'accuracy mais 0 fraude détectée. Fixe le **plancher** à battre. |
 | `logreg` | Linéaire, simple | Point de départ **interprétable** et rapide. Si un modèle complexe ne le bat pas, sa complexité ne se justifie pas. |
 | `random_forest` | Ensemble d'arbres (bagging) | Capte **non-linéarités et interactions**, robuste aux valeurs extrêmes et aux échelles. |
-| `hist_gradient_boosting` | Boosting d'arbres (sklearn) | **Souvent le meilleur sur tabulaire**, rapide, **gère nativement les NaN**. |
-| `xgboost` | Boosting d'arbres (externe) | Implémentation **différente** (régularisation, construction des arbres) → comparaison plus informative ; **standard de la détection de fraude**. |
+| `knn` | Plus proches voisins (**TP du cours**) | Le modèle étudié en cours (pages 28, 37-40). Il compare chaque demande à celles du train : on l'entraîne sur un **échantillon de 50 000 lignes** pour qu'il reste utilisable, et on règle `n_neighbors` par `GridSearchCV`, comme dans le TP. |
+| `isolation_forest` | Détection d'anomalies, **non supervisé** (cours, pages 32-33) | Apprend **sans les étiquettes** : une fraude est une anomalie. Montre l'autre famille d'apprentissage du cours ; `contamination` = taux de fraude du train. |
+| `xgboost` | Boosting d'arbres | **Standard de la détection de fraude**, régularisation explicite. |
+| `lightgbm` | Boosting d'arbres (histogrammes) | Prévu dans la présentation du sujet : très rapide sur ~700 000 lignes, souvent le meilleur sur tabulaire. Sa comparaison avec XGBoost montre l'effet de deux implémentations du boosting. |
 
 ---
 
@@ -91,11 +93,10 @@ numérique + catégoriel, interactions non linéaires probables. On s'appuie sur
 
 | Modèle | Pourquoi pas (ici) |
 |---|---|
-| **KNN** | Doit comparer chaque prédiction à ~750 000 points → **trop lent** ; souffre en grande dimension et se fait noyer par les 99 % de non-fraudes. |
 | **SVM à noyau (SVC)** | Coût ~quadratique/cubique en nombre de lignes → **infaisable** à cette échelle. |
 | **Naïve Bayes** | Suppose les variables **indépendantes** (faux ici, elles sont corrélées) → plafond de performance bas. |
 | **Réseau de neurones / deep learning** | Sur du tabulaire, les arbres battent presque toujours les réseaux, plus durs à régler et à justifier. Le deep learning brille sur image/texte. |
-| **LightGBM** | Excellent, mais **fait doublon** avec `hist_gradient_boosting` (même famille histogramme). Gardé en réserve. |
+| **HistGradientBoosting** | Même famille que LightGBM (boosting par histogrammes), qui le remplace pour suivre la présentation. Gardé en réserve dans `train.py`. |
 
 ---
 
@@ -105,7 +106,10 @@ numérique + catégoriel, interactions non linéaires probables. On s'appuie sur
 2. **Recherche d'hyperparamètres** par `GridSearchCV` + **cross-validation temporelle**
    (voir les grilles dans `params.yaml` → `train.search`). Jamais sur le test.
 3. **Sélection** du meilleur modèle sur la **validation** (mois 5), au sens de la PR-AUC.
-4. Le **test** (mois 6) reste **intact** jusqu'à la porte 5.
+4. Les **deux seuils de décision** sont fixés sur la validation (voir section 7).
+5. **Diagnostic** du modèle retenu avec `learning_curve` et `validation_curve`
+   (cours, pages 40-41) : étape `diagnostics` du pipeline, figures dans `reports/figures/`.
+6. Le **test** (mois 6) reste **intact** jusqu'à la porte 5.
 
 ---
 
@@ -126,20 +130,50 @@ atteint ~99 %). On utilise donc :
 La porte 4 n'est **validée** que si le modèle retenu :
 
 1. **bat nettement `dummy`** en PR-AUC (il apprend vraiment), **et**
-2. atteint **rappel à 5 % de FPR ≥ 0,60** sur la **validation**
-   (`evaluation.min_recall_at_fpr` dans `params.yaml`).
+2. atteint **rappel à 5 % de FPR ≥ 0,50** sur la **validation**
+   (`evaluation.min_recall_at_fpr` dans `params.yaml`) : c'est l'objectif de la
+   présentation du sujet, **détecter au moins la moitié des fraudes en dérangeant au
+   plus 5 % des clients honnêtes**. Ce chiffre reste à valider avec le professeur.
 
-**Sinon, on n'avance pas** : on itère (features, modèles, réglages). Le seuil 0,60
-est exigeant à 5 % de FPR sur BAF : c'est voulu. S'il s'avère hors d'atteinte après
-le 1er run réel, on le recalibrera **en connaissance de cause** (ce sera une
-information, pas un échec).
+**Sinon, on n'avance pas** : on itère (features, modèles, réglages).
+
+**Décision en trois niveaux** (slide 4) : le modèle donne une probabilité, deux seuils
+fixés sur la validation la transforment en décision.
+
+| Score | Décision | Seuil |
+|---|---|---|
+| au-dessus du seuil « bloquer » | **bloquer** | 1 % de faux positifs (`evaluation.block_fpr`) |
+| entre les deux seuils | **vérifier** (analyste) | jusqu'à 5 % de faux positifs (`evaluation.review_fpr`) |
+| en dessous | **accepter** | — |
+
+Au total, au plus 5 % des clients honnêtes sont dérangés. Les seuils et le rappel
+obtenu à chacun sont écrits dans `reports/metrics.json` (`seuils_decision`).
 
 ---
 
-## 8. Où sont les réglages
+## 8. Correspondance avec le cours « Python machine learning »
+
+| Pratique du cours | Page(s) | Où dans le projet |
+|---|---|---|
+| Cycle : récupération, nettoyage, exploration, modélisation, évaluation, production | 8-14 | une étape DVC par phase (`split`, `clean`, `train`, `diagnostics`) + `notebooks/01_eda.ipynb` |
+| Ne jamais apprendre sur les données d'évaluation ; train / validation / test | 19, 34-37 | découpage temporel mois 0-4 / 5 / 6 |
+| scikit-learn : estimateur → `fit` → `score` → `predict` | 20-21 | `Pipeline` dans `train.py` ; `score` remplacé par la PR-AUC (`scoring: average_precision`) car l'accuracy est trompeuse |
+| KNN (`KNeighborsClassifier`) et réglage de `n_neighbors` | 28, 37 | modèle `knn` + grille `n_neighbors` |
+| Isolation Forest, `contamination` | 32-33 | modèle `isolation_forest` (non supervisé) |
+| Validation croisée, `GridSearchCV` | 38-40 | `GridSearchCV` + `TimeSeriesSplit` (K-fold version temporelle) |
+| Courbe d'apprentissage, courbe de validation | 40-41 | étape `diagnostics` |
+| `OneHotEncoder` plutôt que des nombres « sans réel sens arithmétique » | 42-44 | `src/features/preprocess.py` |
+| `RobustScaler` (MinMax/Standard sensibles aux valeurs aberrantes) | 45 | `src/features/preprocess.py` |
+| « Comment choisir le bon modèle » (cheat-sheet) | 47 | section 3 de ce document |
+| Quartet d'Anscombe : ne pas se fier à un seul chiffre | 13 | EDA graphique + plusieurs métriques + courbes |
+
+---
+
+## 9. Où sont les réglages
 
 Tous les boutons sont dans [`params.yaml`](../params.yaml) :
-`data.splits` (découpage), `train.models` (modèles), `train.search` (recherche
-d'hyperparamètres), `evaluation` (métrique et critère d'acceptation). La
+`data.splits` (découpage), `train.models` (modèles), `train.subsample` (échantillon
+du KNN), `train.search` (recherche d'hyperparamètres), `evaluation` (métrique, critère
+d'acceptation et seuils de décision), `diagnostics` (courbes du cours). La
 programmation de `train.py` (modélisation proprement dite) lit ces réglages — elle
 fait l'objet d'une PR dédiée, une fois ce protocole figé.
