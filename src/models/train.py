@@ -3,8 +3,9 @@
 Le protocole est figé dans docs/MODELISATION.md et paramétré dans params.yaml
 (section `train`). En résumé :
 
-1. On compare les modèles de `train.models` (dummy, logreg, random_forest,
-   hist_gradient_boosting, xgboost).
+1. On compare les modèles de `train.models` : ceux de la présentation (dummy,
+   logreg, random_forest, xgboost, lightgbm) et ceux du cours (knn, entraîné sur
+   un échantillon, et isolation_forest, non supervisé).
 2. Pour chacun, les hyperparamètres sont cherchés par `GridSearchCV` avec une
    **validation croisée temporelle** (jamais de K-fold aléatoire) — grilles,
    nombre de plis et métrique dans `train.search`.
@@ -15,9 +16,10 @@ Le protocole est figé dans docs/MODELISATION.md et paramétré dans params.yaml
    que si le modèle bat nettement `dummy` ET atteint le rappel exigé.
 
 Chaque run est tracé dans MLflow (paramètres, métriques). Le meilleur modèle est
-sauvegardé dans models/model.joblib et le verdict dans reports/metrics.json.
+sauvegardé dans models/model.joblib ; le verdict et les deux seuils de décision
+(vérifier / bloquer, fixés sur la validation) dans reports/metrics.json.
 
-xgboost et mlflow sont importés paresseusement : ainsi ce module s'importe (et se
+xgboost, lightgbm et mlflow sont importés paresseusement : ainsi ce module s'importe (et se
 teste) avec seulement scikit-learn.
 
 Usage :
@@ -33,24 +35,27 @@ from sklearn.dummy import DummyClassifier
 from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import GridSearchCV, TimeSeriesSplit
+from sklearn.neighbors import KNeighborsClassifier
 from sklearn.pipeline import Pipeline
 
 from src.config import load_params
 from src.features.preprocess import build_preprocessor, split_columns
-from src.models.metrics import evaluate
+from src.models.anomaly import IsolationForestScorer
+from src.models.metrics import decision_thresholds, evaluate
 
 CLEAN_DIR = Path("data/clean")
 MODEL_PATH = Path("models/model.joblib")
 METRICS_PATH = Path("reports/metrics.json")
 
 
-def make_estimator(name: str, seed: int, scale_pos_weight: float = 1.0):
+def make_estimator(name: str, seed: int, scale_pos_weight: float = 1.0, fraud_rate: float = 0.01):
     """Renvoie (estimateur, besoin_de_mise_à_l_échelle).
 
     Le déséquilibre est géré sans fabriquer de fausses données :
     `class_weight="balanced"` (logreg, forêt, boosting sklearn) ou
-    `scale_pos_weight` (xgboost). Seul le modèle linéaire a besoin d'une mise à
-    l'échelle ; les arbres y sont insensibles.
+    `scale_pos_weight` (xgboost, lightgbm). Les modèles fondés sur des distances ou
+    des coefficients (logreg, knn) ont besoin d'une mise à l'échelle ; les arbres y
+    sont insensibles.
     """
     if name == "dummy":
         # Référence naïve : prédit au hasard selon la proportion de fraudes.
@@ -75,7 +80,28 @@ def make_estimator(name: str, seed: int, scale_pos_weight: float = 1.0):
             ),
             False,
         )
+    if name == "lightgbm":
+        from lightgbm import LGBMClassifier  # lazy, comme xgboost
+
+        return (
+            LGBMClassifier(scale_pos_weight=scale_pos_weight, random_state=seed, n_jobs=1, verbose=-1),
+            False,
+        )
+    if name == "knn":
+        # Modèle des TP du cours (pages 28 et 37-40). Distance -> mise à l'échelle obligatoire.
+        return KNeighborsClassifier(n_jobs=1), True
+    if name == "isolation_forest":
+        # Détection d'anomalies, non supervisée (cours, pages 32-33).
+        return IsolationForestScorer(contamination=fraud_rate, random_state=seed), False
     raise ValueError(f"Modèle inconnu : {name}")
+
+
+def subsample(X, y, n: int | None, seed: int):
+    """Échantillon de n lignes qui conserve l'ordre du temps (pour les modèles lents comme KNN)."""
+    if not n or n >= len(X):
+        return X, y
+    idx = X.sample(n=n, random_state=seed).index.sort_values()
+    return X.loc[idx], y.loc[idx]
 
 
 def temporal_cv(n_splits: int) -> TimeSeriesSplit:
@@ -118,6 +144,8 @@ def main():
     # Poids de la classe positive pour xgboost = nb négatifs / nb positifs.
     positives = int(y_train.sum())
     scale_pos_weight = float((len(y_train) - positives) / max(positives, 1))
+    fraud_rate = positives / len(y_train)
+    subsamples = params["train"].get("subsample", {}) or {}
 
     mlflow.set_tracking_uri(params["train"]["mlflow"]["tracking_uri"])
     mlflow.set_experiment(params["train"]["mlflow"]["experiment"])
@@ -125,7 +153,8 @@ def main():
     cv = temporal_cv(search["cv_temporal_splits"])
     results = {}
     for name in params["train"]["models"]:
-        estimator, scale = make_estimator(name, seed, scale_pos_weight)
+        estimator, scale = make_estimator(name, seed, scale_pos_weight, fraud_rate)
+        X_fit, y_fit = subsample(X_train, y_train, subsamples.get(name), seed)
         pipeline = Pipeline(
             [("preprocess", build_preprocessor(numerical, categorical, scale)), ("model", estimator)]
         )
@@ -135,22 +164,26 @@ def main():
                 srch = GridSearchCV(
                     pipeline, grid, scoring=search["scoring"], cv=cv, n_jobs=-1, refit=True
                 )
-                srch.fit(X_train, y_train)
+                srch.fit(X_fit, y_fit)
                 best = srch.best_estimator_
                 mlflow.log_params({f"best__{k}": v for k, v in srch.best_params_.items()})
             else:
-                best = pipeline.fit(X_train, y_train)
+                best = pipeline.fit(X_fit, y_fit)
             scores = best.predict_proba(X_val)[:, 1]
             metrics = evaluate(y_val, scores, target_fpr)
-            mlflow.log_params({"model": name, "seed": seed})
+            mlflow.log_params({"model": name, "seed": seed, "n_train_rows": len(X_fit)})
             mlflow.log_metrics({f"val_{k}": v for k, v in metrics.items()})
-        results[name] = (metrics, best)
+        results[name] = (metrics, best, scores)
         print(f"{name:<22} " + "  ".join(f"{k}={v:.4f}" for k, v in metrics.items()))
 
     best_name = max(results, key=lambda n: results[n][0][selection_metric])
-    best_metrics, best_pipeline = results[best_name]
-    dummy_metrics = results.get("dummy", (best_metrics, None))[0]
+    best_metrics, best_pipeline, best_scores = results[best_name]
+    dummy_metrics = results.get("dummy", (best_metrics, None, None))[0]
     accepted = passes_acceptance(best_metrics, dummy_metrics, target_fpr, min_recall)
+    # Deux seuils de décision (accepter / vérifier / bloquer), fixés sur la validation.
+    thresholds = decision_thresholds(
+        y_val, best_scores, params["evaluation"]["review_fpr"], params["evaluation"]["block_fpr"]
+    )
 
     MODEL_PATH.parent.mkdir(parents=True, exist_ok=True)
     METRICS_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -160,6 +193,8 @@ def main():
         "porte_4_validee": accepted,
         "critere": {"target_fpr": target_fpr, "min_recall_at_fpr": min_recall},
         **{f"val_{k}": v for k, v in best_metrics.items()},
+        "seuils_decision": thresholds,
+        "comparaison_val_pr_auc": {n: r[0]["pr_auc"] for n, r in results.items()},
     }
     METRICS_PATH.write_text(json.dumps(report, indent=2), encoding="utf-8")
     verdict = "VALIDÉE" if accepted else "NON VALIDÉE — itérer (features, modèles, réglages)"

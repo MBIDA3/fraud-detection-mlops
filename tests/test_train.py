@@ -46,3 +46,34 @@ def test_passes_acceptance():
     assert passes_acceptance(rappel_faible, dummy, 0.05, 0.60) is False  # rappel insuffisant
     assert passes_acceptance(bon, dummy, 0.05, None) is True  # pas de seuil -> battre dummy suffit
     assert passes_acceptance(pas_mieux_que_dummy, dummy, 0.05, None) is False  # ne bat pas dummy
+
+
+def test_make_estimator_modeles_du_cours():
+    from sklearn.neighbors import KNeighborsClassifier
+
+    from src.models.anomaly import IsolationForestScorer
+
+    knn, scale = make_estimator("knn", 0)
+    assert isinstance(knn, KNeighborsClassifier) and scale is True  # distances -> mise à l'échelle
+    iso, scale = make_estimator("isolation_forest", 0, fraud_rate=0.011)
+    assert isinstance(iso, IsolationForestScorer) and iso.contamination == 0.011
+
+
+def test_make_estimator_lightgbm():
+    pytest.importorskip("lightgbm")
+    from lightgbm import LGBMClassifier
+
+    est, scale = make_estimator("lightgbm", 0, scale_pos_weight=99.0)
+    assert isinstance(est, LGBMClassifier) and scale is False
+
+
+def test_subsample_conserve_l_ordre_du_temps():
+    import pandas as pd
+
+    from src.models.train import subsample
+
+    X = pd.DataFrame({"a": range(100)})
+    y = pd.Series([0] * 100)
+    Xs, ys = subsample(X, y, 20, seed=0)
+    assert len(Xs) == 20 and Xs.index.is_monotonic_increasing and (Xs.index == ys.index).all()
+    assert subsample(X, y, None, 0)[0] is X  # pas d'échantillon demandé -> données intactes
