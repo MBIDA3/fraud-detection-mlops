@@ -37,6 +37,7 @@ stages:
     deps:
       - src/models/train.py
       - src/models/metrics.py
+      - src/models/anomaly.py
       - src/features/preprocess.py
       - data/clean/train.parquet
       - data/clean/val.parquet
@@ -48,4 +49,23 @@ stages:
       - models/model.joblib
     metrics:
       - reports/metrics.json:
+          cache: false
+
+  diagnostics:  # Évaluation : courbes d'apprentissage et de validation (cours p. 40-41)
+    cmd: python -m src.models.diagnostics
+    deps:
+      - src/models/diagnostics.py
+      - models/model.joblib
+      - reports/metrics.json
+      - data/clean/train.parquet
+    params:
+      - diagnostics
+      - train.search
+    plots:
+      - reports/figures/learning_curve.png:
+          cache: false
+      - reports/figures/validation_curve.png:
+          cache: false
+    metrics:
+      - reports/diagnostics.json:
           cache: false
