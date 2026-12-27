@@ -28,15 +28,43 @@ clean:
     - device_fraud_count   # toujours égale à 0 dans Base.csv
 
 train:
-  # Modèles comparés dans cette étape (les modèles avancés viendront ensuite).
-  models: [dummy, logreg]
-  logreg:
-    C: 1.0
-    max_iter: 1000
+  # Modèles comparés à la porte 4. Le POURQUOI de chaque choix (et des modèles
+  # écartés : KNN, SVM, réseau de neurones...) est dans docs/MODELISATION.md.
+  # Les estimateurs avancés et la recherche d'hyperparamètres sont câblés dans
+  # train.py à l'étape de modélisation proprement dite (PR dédiée).
+  models: [dummy, logreg, random_forest, hist_gradient_boosting, xgboost]
+  # Réglage des hyperparamètres par validation croisée TEMPORELLE (jamais de
+  # K-fold aléatoire, qui ferait apprendre le futur). On choisit le modèle sur
+  # la PR-AUC, mesurée en validation ; le test reste intact.
+  search:
+    method: gridsearchcv
+    cv_temporal_splits: 3        # plis respectant l'ordre du temps
+    scoring: average_precision   # = PR-AUC (métrique de choix du modèle)
+    grids:
+      logreg:
+        C: [0.01, 0.1, 1.0, 10.0]
+        max_iter: [1000]
+      random_forest:
+        n_estimators: [200, 400]
+        max_depth: [null, 10, 20]
+        min_samples_leaf: [1, 20]
+      hist_gradient_boosting:
+        learning_rate: [0.05, 0.1]
+        max_leaf_nodes: [31, 63]
+        l2_regularization: [0.0, 1.0]
+      xgboost:
+        n_estimators: [300, 600]
+        max_depth: [4, 6]
+        learning_rate: [0.05, 0.1]
+        subsample: [0.8, 1.0]
   mlflow:
     tracking_uri: sqlite:///mlflow.db
     experiment: fraud-detection
 
 evaluation:
-  target_fpr: 0.05          # métrique métier : rappel à 5 % de faux positifs
-  min_recall_at_fpr: null   # critère d'acceptation à fixer après les premiers résultats
+  target_fpr: 0.05           # métrique métier : rappel à 5 % de faux positifs
+  selection_metric: pr_auc   # on choisit le modèle sur la PR-AUC (en validation)
+  # Critère d'acceptation : la porte 4 n'est validée que si le modèle retenu
+  # bat nettement dummy ET atteint ce rappel à 5 % de FPR sur la validation.
+  # Seuil à recalibrer après le 1er run réel si aucun modèle ne l'atteint.
+  min_recall_at_fpr: 0.60
