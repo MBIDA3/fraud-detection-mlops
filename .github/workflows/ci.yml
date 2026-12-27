@@ -35,3 +35,18 @@ jobs:
         run: pip install dvc
       - name: Vérifier le pipeline
         run: dvc stage list
+
+  verification-portes:
+    # Preuve reproductible sur GitHub que les portes 1-3 du cycle tiennent
+    # (Definition of Done vérifiable sans les données réelles). Voir docs/PROCESSUS.md.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Installer les dépendances
+        run: pip install pandas pyarrow numpy pyyaml scikit-learn
+      - name: Vérifier les portes du cycle data science
+        run: python scripts/verifier_portes.py
